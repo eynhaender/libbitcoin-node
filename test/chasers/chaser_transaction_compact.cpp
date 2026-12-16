@@ -70,6 +70,29 @@ BC_FIXTURE_TEST_CASE(chaser_transaction__submit_compact__unstored_tx__archived_a
     BC_REQUIRE(query_.is_pooled(query_.to_tx(tx->hash(false))));
 }
 
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit_compact__missing_prevout__unconfirmable, chaser_transaction_child_header_setup_fixture)
+{
+    const auto link = query_.to_header(child_header().hash());
+    const auto tx = spend(missing_hash, parent_value);
+    const auto result = submit_compact(package({ tx }), { database::tx_link{ 0 }, database::tx_link::terminal }, link);
+    BC_REQUIRE_EQUAL(result.first, system::error::missing_previous_output);
+    BC_REQUIRE(!node_.suspended());
+    BC_REQUIRE(query_.is_unconfirmable(link));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_transaction__submit_compact__unreadable_prevout__integrity_suspended, chaser_transaction_child_header_setup_fixture)
+{
+    BC_REQUIRE(unlink_outputs(parent().hash(false)));
+
+    const auto link = query_.to_header(child_header().hash());
+    const auto tx = spend(parent_value);
+    const auto result = submit_compact(package({ tx }), { database::tx_link{ 0 }, database::tx_link::terminal }, link);
+    BC_REQUIRE_EQUAL(result.first, database::error::integrity);
+    BC_REQUIRE(node_.suspended());
+    BC_REQUIRE(!query_.is_unconfirmable(link));
+    BC_REQUIRE(!query_.is_associated(link));
+}
+
 BC_FIXTURE_TEST_CASE(chaser_transaction__submit_compact__pruned_stored_tx__archived_anew, chaser_transaction_pruned_child_header_setup_fixture)
 {
     const auto link = query_.to_header(child_header().hash());

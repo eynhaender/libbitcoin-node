@@ -863,6 +863,19 @@ struct chaser_transaction_setup_fixture
         return false;
     }
 
+    // Link the outputs of the stored tx beyond the store.
+    bool unlink_outputs(const hash_digest& hash)
+    {
+        using transaction = database::table::transaction;
+        transaction::record record{};
+        const auto link = query_.to_tx(hash);
+        if (!store_.tx.get(link, record))
+            return false;
+
+        record.outs_fk = to_half(transaction::outs::terminal);
+        return store_.tx.set(link, hash, record);
+    }
+
     bool archived(const hash_digest& hash)
     {
         using namespace std::chrono;

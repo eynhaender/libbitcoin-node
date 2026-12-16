@@ -345,6 +345,7 @@ private:
     code check(const system::chain::transaction_cptrs& txs,
         const std::vector<bool>& stored, bool announced,
         const system::chain::context& ctx) NOEXCEPT;
+    code populate(const system::chain::transaction& tx) NOEXCEPT;
     code accept(const system::chain::transaction& tx,
         const system::chain::context& ctx) NOEXCEPT;
     code admit(database::tx_link& out, const system::chain::transaction& tx,

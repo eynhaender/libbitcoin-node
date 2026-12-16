@@ -311,8 +311,8 @@ code chaser_transaction::validate(bool& guarded, const chain::transaction& tx,
     if (ec || tx.is_coinbase())
         return ec;
 
-    archive().populate_with_metadata(tx, true, true);
-    ec = tx.accept(ctx);
+    ec = populate(tx);
+    if (!ec) ec = tx.accept(ctx);
     if (!ec) ec = tx.connect(ctx);
     if (ec)
         return ec;

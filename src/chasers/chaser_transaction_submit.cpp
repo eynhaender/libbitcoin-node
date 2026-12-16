@@ -667,6 +667,14 @@ code chaser_transaction::admit(database::tx_link& link,
     return error::success;
 }
 
+// Store codes are faults, otherwise a prevout is missing.
+code chaser_transaction::populate(const chain::transaction& tx) NOEXCEPT
+{
+    const auto ec = archive().populate_with_metadata_code(tx, true, true);
+    const auto store_code = database::error::error_category::contains(ec);
+    return ec && store_code ? fault(ec) : ec;
+}
+
 code chaser_transaction::accept(const chain::transaction& tx,
     const chain::context& ctx) NOEXCEPT
 {
