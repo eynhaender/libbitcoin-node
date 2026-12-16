@@ -106,7 +106,8 @@ void chaser_validate::validate_block(const header_link& link,
         }
         else if ((ec = populate(block, spends, conflicts, link, ctx)))
         {
-            if (!query.set_block_unconfirmable(link))
+            if (!node::error::error_category::contains(ec) &&
+                !query.set_block_unconfirmable(link))
                 ec = error::validate4;
         }
         else if ((ec = validate(batched, capturing, block, spends, conflicts,
@@ -158,13 +159,23 @@ code chaser_validate::populate(chain::view::block& block,
     const chain::context& ctx) NOEXCEPT
 {
     // Spends identify internal spends allowing confirmation bypass.
+    auto& query = archive();
     system::data_chunk prevouts{};
-    if (!archive().get_block_prevouts(prevouts, spends, conflicts, link))
-        return system::error::missing_previous_output;
+    auto ec = query.get_block_prevouts_code(prevouts, spends, conflicts, link);
+    if (ec)
+    {
+        // Store codes are faults, consensus codes imply block invalidity.
+        const auto store_code = database::error::error_category::contains(ec);
+        return store_code ? error::validate14 : ec;
+    }
 
     // Internal maturity and time locks are verified here, as they are the
     // only necessary confirmation checks for internal spends.
-    return block.populate(ctx, std::move(prevouts));
+    ec = block.populate(ctx, std::move(prevouts));
+
+    // None is missing, so the prevouts do not correspond to the block.
+    const auto corrupt = ec == system::error::missing_previous_output;
+    return corrupt ? error::validate14 : ec;
 }
 
 // Set the prevouts, filter and silent records that a validated block lacks.

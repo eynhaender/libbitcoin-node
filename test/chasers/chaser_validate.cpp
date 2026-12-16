@@ -115,6 +115,16 @@ static const chain::block& validate_missing2()
     return instance;
 }
 
+static const chain::block& validate_spend2()
+{
+    const auto& parent = validate_a1();
+    const auto prior = parent.transactions_ptr()->front()->hash(false);
+    const auto coinbase = validate_coinbase(4, validate_subsidy);
+    const auto spend = validate_spend({ prior, 0 }, validate_subsidy);
+    static const auto instance = validate_block(parent, 2, { coinbase, spend });
+    return instance;
+}
+
 static const chain::block& validate_x1()
 {
     const auto& parent = validate_genesis();
@@ -538,6 +548,11 @@ static bool validate_candidates(node::query& query)
         validate_candidate(query, validate_a2(), 2);
 }
 
+static bool validate_first(node::query& query)
+{
+    return validate_candidate(query, validate_a1(), 1);
+}
+
 static bool validate_overspent(node::query& query)
 {
     return validate_candidate(query, validate_overspent1(), 1);
@@ -873,6 +888,15 @@ struct validate_missing_fixture
 {
     validate_missing_fixture()
       : validate_setup_fixture(validate_missing, validate_uncheckpointed)
+    {
+    }
+};
+
+struct validate_first_fixture
+  : validate_setup_fixture
+{
+    validate_first_fixture()
+      : validate_setup_fixture(validate_first, validate_uncheckpointed)
     {
     }
 };
@@ -1253,6 +1277,24 @@ BC_FIXTURE_TEST_CASE(chaser_validate__start__overspent_coinbase__unconfirmable, 
 BC_FIXTURE_TEST_CASE(chaser_validate__start__missing_prevout__unconfirmable, validate_missing_fixture)
 {
     BC_REQUIRE(stated(validate_missing2(), database::is_unconfirmable));
+}
+
+BC_FIXTURE_TEST_CASE(chaser_validate__checked__unreadable_prevout__suspended_not_disorganized, validate_first_fixture)
+{
+    BC_REQUIRE(confirmed(1));
+
+    // The outputs of the coinbase are linked beyond the store.
+    database::table::transaction::record parent{};
+    const auto link = query_.to_tx(validate_a1().transactions_ptr()->front()->hash(false));
+    BC_REQUIRE(store_.tx.get(link, parent));
+    parent.outs_fk = to_half(database::table::transaction::outs::terminal);
+    BC_REQUIRE(store_.tx.set(link, store_.tx.get_key(link), parent));
+    BC_REQUIRE(validate_candidate(query_, validate_spend2(), 2));
+
+    node_.notify(node::error::success, chases::checked{ 2 });
+    BC_REQUIRE(await([&]() { return node_.suspended(); }));
+    BC_REQUIRE(!database::is_unconfirmable(state(validate_spend2())));
+    BC_REQUIRE_EQUAL(query_.get_top_candidate(), two);
 }
 
 BC_FIXTURE_TEST_CASE(chaser_validate__start__checkpointed_missing_prevout__suspended_not_disorganized, validate_checkpointed_missing_fixture)
