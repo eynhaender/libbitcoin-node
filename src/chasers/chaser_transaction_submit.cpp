@@ -242,7 +242,9 @@ void chaser_transaction::do_validated(const submission_ptr& set) NOEXCEPT
 
         if (ec)
         {
-            if (!set->announced)
+            // Store codes are faults, so do not pertain to the tx.
+            if (!set->announced ||
+                database::error::error_category::contains(ec))
             {
                 complete(set, ec, index);
                 return;
@@ -689,7 +691,7 @@ code chaser_transaction::accept(const chain::transaction& tx,
     if (!ec) ec = tx.check_guard(ctx);
 
     // Store population follows all checks that do not require it.
-    if (!ec) archive().populate_with_metadata(tx, true, true);
+    if (!ec) ec = populate(tx);
     if (!ec) ec = tx.accept(ctx);
     if (!ec) ec = tx.accept_guard(ctx);
     if (!ec) ec = tx.confirm_guard(ctx);
